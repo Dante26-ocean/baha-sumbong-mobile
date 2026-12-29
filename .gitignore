@@ -1,6 +1,4 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
+# Dependencies
 node_modules/
 
 # Expo
@@ -9,35 +7,54 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Native signing files
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
+*.pfx
 *.key
+*.pem
 *.mobileprovision
+credentials.json
+
+# Environment variables
+.env
+.env.*
+.env*.local
+!.env.example
+
+# Local Firebase configuration and server credentials
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+*serviceAccount*.json
+*service-account*.json
+*service_account*.json
+/backend/secrets/
 
 # Metro
 .metro-health-check*
 
-# debug
+# Debug logs
 npm-debug.*
 yarn-debug.*
 yarn-error.*
 
 # macOS
 .DS_Store
-*.pem
 
-# local env files
-.env*.local
-
-# typescript
+# TypeScript and test output
 *.tsbuildinfo
+coverage/
 
+# Expo examples
 example
 
-# generated native folders
+# Generated native folders and Android builds
 /ios
 /android
+*.apk
+*.aab
