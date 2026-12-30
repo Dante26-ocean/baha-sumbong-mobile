@@ -1,3 +1,4 @@
+import { notifyAdmins } from './notifications.js';
 import { mountProfile } from './profile.js';
 import { mountReports } from './reports.js';
 import { mountReview } from './admin.js';
@@ -132,6 +133,7 @@ export function createApi({ db, verify, storage, loadCertificate, reportStorage,
         oldId = await db.runTransaction(async (tx) => {
           const [current, prior] = await tx.getAll(user, request);
           eligible(uid, current.data(), prior.data());
+          await notifyAdmins(tx, db, prior.exists ? 'resubmission' : 'verification', uid);
           tx.set(request, {
             residentId: uid,
             certificateId,

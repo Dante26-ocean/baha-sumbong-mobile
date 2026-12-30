@@ -1,3 +1,4 @@
+import { notifyResident } from './notifications.js';
 import { readReportEvidence } from './reports.js';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -108,6 +109,7 @@ export function mountReview(
       }
       if (archived || status !== 'pending') throw new Rejected(409, 'refresh_required');
       const decision = action === 'approve' ? 'approved' : 'rejected';
+      if (decision === 'approved') notifyResident(tx, db, residentId, 'approved', '');
       tx.update(request, { status: decision });
       tx.update(user, { verificationStatus: decision });
       return { status: decision };
@@ -160,6 +162,7 @@ export function mountReview(
       if (!isAdmin(account.data(), operator.id)) throw new Rejected(403, 'admin_required');
       if (!entry.exists) throw new Rejected(404, 'report_missing');
       if (entry.data().status !== expected) throw new Rejected(409, 'refresh_required');
+      notifyResident(tx, db, entry.data().residentId, status, id);
       tx.update(report, { status });
     });
     res.json({ id, status });

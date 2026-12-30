@@ -85,6 +85,21 @@ service cloud.firestore {
         && decision(uid, request.resource.data.verificationStatus);
     }
 
+    // Only the backend creates notifications. Each account controls its own read state.
+    function markRead() {
+      return changedOnly(['read']) && request.resource.data.read == true;
+    }
+
+    match /users/{uid}/residentNotices/{noticeId} {
+      allow read: if approved() && request.auth.uid == uid;
+      allow update: if approved() && request.auth.uid == uid && markRead();
+    }
+
+    match /users/{uid}/adminNotices/{noticeId} {
+      allow read: if admin() && request.auth.uid == uid;
+      allow update: if admin() && request.auth.uid == uid && markRead();
+    }
+
     match /verificationRequests/{uid} {
       allow get: if resident(uid) || admin();
       allow list: if admin();
