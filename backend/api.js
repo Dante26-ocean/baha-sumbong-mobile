@@ -1,3 +1,4 @@
+import { mountProfile } from './profile.js';
 import { mountReports } from './reports.js';
 import { mountReview } from './admin.js';
 import { randomUUID } from 'node:crypto';
@@ -47,7 +48,7 @@ async function prepareImage(buffer) {
   }
 }
 
-export function createApi({ db, verify, storage, loadCertificate, reportStorage }) {
+export function createApi({ db, verify, storage, loadCertificate, reportStorage, profileStorage }) {
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -160,6 +161,7 @@ export function createApi({ db, verify, storage, loadCertificate, reportStorage 
     },
   );
 
+  mountProfile(app, { db, Rejected, authenticate, capacity, prepareImage, profileStorage });
   mountReports(app, { db, Rejected, authenticate, capacity, prepareImage, reportStorage });
   mountReview(app, { db, verify, Rejected, loadCertificate, reportStorage, capacity });
 
