@@ -1,3 +1,4 @@
+import { mountReview } from './admin.js';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -16,8 +17,12 @@ function eligible(uid, profile, previous) {
     throw new Rejected(403, 'resident_required');
   }
   if (profile.verificationStatus === 'not_submitted' && !previous) return;
-  if (profile.verificationStatus === 'rejected' && previous?.status === 'rejected'
-      && previous.residentId === uid) return;
+  if (
+    profile.verificationStatus === 'rejected' &&
+    previous?.status === 'rejected' &&
+    previous.residentId === uid
+  )
+    return;
   throw new Rejected(409, 'check_status');
 }
 
@@ -30,14 +35,18 @@ async function prepareImage(buffer) {
       throw new Error('Unsupported image');
     }
     // Re-encode a single still image, applying orientation and omitting EXIF and GPS.
-    return await image.rotate().resize(2200, 2200, { fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+    return await image
+      .rotate()
+      .resize(2200, 2200, { fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 90 })
+      .toBuffer();
   } catch {
     throw new Rejected(422, 'invalid_photo');
   }
 }
 
-export function createApi({ db, verify, storage }) {
+export function createApi({ db, verify, storage, loadCertificate }) {
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -55,8 +64,11 @@ export function createApi({ db, verify, storage }) {
     } catch {
       throw new Rejected(401, 'sign_in_required');
     }
-    if (!identity.uid || identity.email_verified !== true ||
-        identity.firebase?.sign_in_provider !== 'google.com') {
+    if (
+      !identity.uid ||
+      identity.email_verified !== true ||
+      identity.firebase?.sign_in_provider !== 'google.com'
+    ) {
       throw new Rejected(403, 'verified_google_required');
     }
     res.locals.uid = identity.uid;
@@ -64,9 +76,11 @@ export function createApi({ db, verify, storage }) {
   }
 
   const limit = rateLimit({
-    windowMs: 10 * 60 * 1000, limit: 8,
+    windowMs: 10 * 60 * 1000,
+    limit: 8,
     keyGenerator: (_req, res) => res.locals.uid,
-    standardHeaders: 'draft-7', legacyHeaders: false,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
     message: { error: 'try_later' },
   });
 
@@ -75,7 +89,9 @@ export function createApi({ db, verify, storage }) {
   function capacity(_req, res, next) {
     if (active >= 2) throw new Rejected(503, 'try_later');
     active++;
-    res.once('close', () => { active--; });
+    res.once('close', () => {
+      active--;
+    });
     next();
   }
 
@@ -87,7 +103,11 @@ export function createApi({ db, verify, storage }) {
     }
   }
 
-  app.post('/v1/verification', authenticate, limit, capacity,
+  app.post(
+    '/v1/verification',
+    authenticate,
+    limit,
+    capacity,
     express.raw({ type: 'application/octet-stream', limit: '8mb', inflate: false }),
     async (req, res) => {
       const { uid } = res.locals;
@@ -107,11 +127,13 @@ export function createApi({ db, verify, storage }) {
 
       let oldId;
       try {
-        oldId = await db.runTransaction(async tx => {
+        oldId = await db.runTransaction(async (tx) => {
           const [current, prior] = await tx.getAll(user, request);
           eligible(uid, current.data(), prior.data());
           tx.set(request, {
-            residentId: uid, certificateId, status: 'pending',
+            residentId: uid,
+            certificateId,
+            status: 'pending',
             submittedAt: FieldValue.serverTimestamp(),
           });
           tx.update(user, { verificationStatus: 'pending' });
@@ -134,13 +156,20 @@ export function createApi({ db, verify, storage }) {
         await removeUnused(uid, oldId);
       }
       res.status(201).json({ status: 'pending' });
-    });
+    },
+  );
+
+  mountReview(app, { db, verify, Rejected, loadCertificate });
 
   app.use((err, _req, res, _next) => {
     if (err instanceof Rejected) return res.status(err.status).json({ error: err.message });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'photo_too_large' });
     if (err.status === 415) return res.status(415).json({ error: 'unsupported_encoding' });
-    console.error('Verification service error', typeof err.code === 'number' ? err.code : 'unknown');
+    console.error(
+      'Verification service error',
+      typeof err.code === 'number' ? err.code : 'unknown',
+    );
     res.status(503).json({ error: 'try_later' });
   });
   return app;

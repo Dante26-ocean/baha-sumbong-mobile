@@ -1,10 +1,5 @@
-import {
-  Alert,
-  Button,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import AdminScreen from '../screens/admin/AdminScreen';
+import { Alert, Button, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import AccountConfirmationScreen from '../screens/auth/AccountConfirmationScreen';
@@ -13,11 +8,7 @@ import { auth } from '../services/firebase';
 import LoginScreen from '../screens/LoginScreen';
 
 export default function IndexScreen() {
-  const {
-    session,
-    busy,
-    logout,
-  } = useAuth();
+  const { session, busy, logout } = useAuth();
 
   // Show the login screen for signed-out users
   if (session.status === 'signedOut') {
@@ -57,31 +48,15 @@ export default function IndexScreen() {
     );
   }
 
-  // Keep the existing status views for everyone else.
+  if (profile.role === 'admin') {
+    return <AdminScreen key={profile.uid} profile={profile} busy={busy} onSignOut={signOut} />;
+  }
+
   return (
     <View style={styles.page}>
-      <Text style={styles.title}>
-        {profile.role === 'admin'
-          ? 'Administrator'
-          : 'Resident'}{' '}
-        signed in
-      </Text>
-
-      {profile.role === 'resident' && (
-        <Text>
-          Verification:{' '}
-          {profile.verificationStatus.replace(
-            '_',
-            ' ',
-          )}
-        </Text>
-      )}
-
-      <Button
-        title="Sign out"
-        disabled={busy}
-        onPress={signOut}
-      />
+      <Text style={styles.title}>Resident signed in</Text>
+      <Text>Verification: {profile.verificationStatus}</Text>
+      <Button title="Sign out" disabled={busy} onPress={signOut} />
     </View>
   );
 }
