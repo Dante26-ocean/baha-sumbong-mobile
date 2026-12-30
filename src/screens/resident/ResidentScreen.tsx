@@ -1,3 +1,4 @@
+import { CommunityMap } from './CommunityMap';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -29,6 +30,7 @@ import { MyReports, ReportDetails } from './MyReports';
 
 const titles = {
   home: 'Home',
+  map: 'Community Map',
   form: 'Report a Problem',
   list: 'My Reports',
   profile: 'My Profile',
@@ -41,7 +43,7 @@ type Page = keyof typeof titles;
 const tabs = [
   ['home', 'home', 'Home'],
   ['form', 'create', 'Reports'],
-  ['list', 'reports', 'My Reports'],
+  ['map', 'map', 'Map'],
   ['profile', 'profile', 'My Profile'],
 ] as const;
 type Props = { profile: ResidentProfile; busy: boolean; onSignOut: () => void };
@@ -52,6 +54,8 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
   const [from, returnTo] = useState<Page>('home');
   const [selected, select] = useState('');
   const [focus, setFocus] = useState<{ point: Point; address: string } | null>(null);
+  const [savedId, selectSaved] = useState('');
+  const [mapOrigin, origin] = useState<'home' | 'list'>('home');
   const [draft, update] = useState<Draft>(blank);
   const [step, change] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -62,6 +66,7 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
   function navigate(target: Page) {
     if (lock.current || busy || target === page) return;
     Keyboard.dismiss();
+    if (target === 'map' && page !== 'detail') origin(page === 'list' ? 'list' : 'home');
     const apply = () => {
       if (target === 'form') {
         change(0);
@@ -84,7 +89,7 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
   function back() {
     if (lock.current) return;
     if (page === 'form' && step > 0) change(step - 1);
-    else navigate(page === 'detail' ? from : 'home');
+    else navigate(page === 'map' ? mapOrigin : page === 'detail' ? from : 'home');
   }
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -127,7 +132,12 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
   }
   const listProps = { rows, uid, notice, reload, open };
   const home = page === 'home';
-  const active = page === 'detail' ? 'list' : page === 'success' ? 'form' : page;
+  const active =
+    page === 'detail' && from === 'map'
+      ? 'map'
+      : page === 'detail' || page === 'list' || page === 'success'
+        ? 'form'
+        : page;
   return (
     <View style={s.page}>
       <StatusBar barStyle="light-content" />
@@ -142,7 +152,7 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
           borderBottomRightRadius: 16,
         }}
       >
-        {home ? (
+        {home || page === 'map' ? (
           <>
             <View style={[s.row, { minHeight: 70 }]}>
               <Pressable
@@ -167,11 +177,16 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
                 <Art name="bell" size={25} height={29} />
               </Pressable>
             </View>
-            <LocationSearch
-              dark
-              rows={rows}
-              onSelect={(point, address) => setFocus({ point, address })}
-            />
+            {home && (
+              <LocationSearch
+                dark
+                rows={rows}
+                onSelect={(point, address) => {
+                  selectSaved('');
+                  setFocus({ point, address });
+                }}
+              />
+            )}
           </>
         ) : (
           <View style={[s.row, { minHeight: 49 }]}>
@@ -212,7 +227,10 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
                 rows={rows}
                 open={open}
                 point={focus?.point ?? null}
-                choose={(point) => setFocus({ point, address: '' })}
+                choose={(point) => {
+                  selectSaved('');
+                  setFocus({ point, address: '' });
+                }}
               />
               {focus && (
                 <View style={s.row}>
@@ -224,6 +242,13 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
               )}
               <View style={s.line} />
               <Legend rows={rows} />
+              <Pressable
+                style={[s.row, s.center, { minHeight: 38 }]}
+                onPress={() => navigate('map')}
+              >
+                <Icon name="map" color="#0866ED" size={19} />
+                <Text style={s.link}>Open Community Map →</Text>
+              </Pressable>
               <View style={[s.row, { marginHorizontal: 4 }]}>
                 {(['form', 'list'] as const).map((target) => {
                   const create = target === 'form';
@@ -259,6 +284,21 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
             <MyReports {...listProps} all={() => navigate('list')} />
           </>
         )}
+        {page === 'map' && (
+          <CommunityMap
+            {...listProps}
+            focus={focus}
+            setFocus={setFocus}
+            savedId={savedId}
+            selectSaved={selectSaved}
+            back={back}
+            backLabel={mapOrigin === 'list' ? 'My Reports' : 'Home'}
+            create={() => navigate('form')}
+          />
+        )}
+        {page === 'menu' && (
+          <ActionRow icon="assignment" title="My Reports" onPress={() => navigate('list')} />
+        )}
         {page === 'menu' &&
           tabs.map(([target, , label]) => (
             <ActionRow
@@ -268,8 +308,8 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
                   ? 'home'
                   : target === 'form'
                     ? 'add_circle'
-                    : target === 'list'
-                      ? 'assignment'
+                    : target === 'map'
+                      ? 'map'
                       : 'person'
               }
               title={target === 'form' ? titles.form : label}
@@ -313,6 +353,9 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
               <Text style={s.heading}>Back to Home</Text>
             </Pressable>
           </View>
+        )}
+        {page === 'list' && (
+          <ActionRow title="View on Community Map" icon="map" onPress={() => navigate('map')} />
         )}
         {page === 'list' && <MyReports {...listProps} />}
         {page === 'updates' && (
@@ -385,7 +428,7 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
             onPress={() => navigate(target)}
             style={[s.center, s.flex, { minHeight: 64, paddingTop: 6, gap: 3 }]}
           >
-            <Art name={name} size={25} />
+            {name === 'map' ? <Icon name="map" size={25} /> : <Art name={name} size={25} />}
             <Text
               style={{ color: ink, fontSize: 12, fontWeight: active === target ? '700' : '400' }}
             >
