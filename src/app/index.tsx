@@ -7,6 +7,8 @@ import {
 } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
+import AccountConfirmationScreen from '../screens/auth/AccountConfirmationScreen';
+import { auth } from '../services/firebase';
 import LoginScreen from '../screens/LoginScreen';
 
 export default function IndexScreen() {
@@ -25,10 +27,32 @@ export default function IndexScreen() {
     return null;
   }
 
-  // Temporary authenticated screen
-  // until the dashboard routes are implemented
   const profile = session.profile;
 
+  function signOut() {
+    if (busy) return;
+    void logout().catch(() => Alert.alert('Could not sign out.'));
+  }
+
+  if (
+    profile.role === 'resident' &&
+    profile.verificationStatus === 'not_submitted'
+  ) {
+    const user = auth.currentUser;
+    const photoURL = user?.uid === profile.uid ? user.photoURL : null;
+
+    return (
+      <AccountConfirmationScreen
+        key={profile.uid}
+        profile={profile}
+        photoURL={photoURL}
+        busy={busy}
+        onSignOut={signOut}
+      />
+    );
+  }
+
+  // Keep the existing status views for everyone else.
   return (
     <View style={styles.page}>
       <Text style={styles.title}>
@@ -51,11 +75,7 @@ export default function IndexScreen() {
       <Button
         title="Sign out"
         disabled={busy}
-        onPress={() => {
-          void logout().catch(() =>
-            Alert.alert('Could not sign out.'),
-          );
-        }}
+        onPress={signOut}
       />
     </View>
   );
