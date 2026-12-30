@@ -1,3 +1,4 @@
+import { Notifications, UnreadBadge, useInbox } from '../../components/Notifications';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -35,7 +36,7 @@ const tabs = [
   ['My profile', 'person'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Page = Tab | 'Verification Requests' | 'User Details' | 'Report Details';
+type Page = Tab | 'Notifications' | 'Verification Requests' | 'User Details' | 'Report Details';
 const filters = ['all', 'pending', 'approved', 'rejected'] as const;
 type Props = {
   profile: { uid: string; email: string; displayName: string };
@@ -43,11 +44,13 @@ type Props = {
   onSignOut: () => void;
 };
 export default function AdminScreen({ profile, busy, onSignOut }: Props) {
+  const inbox = useInbox(profile.uid, 'admin');
+  const [viaInbox, setViaInbox] = useState(false);
   const insets = useSafeAreaInsets();
   const [revision, refresh] = useState(0);
   const { requests, reports, reviewState, reportState } = useAdminData(profile.uid, revision);
   const [page, setPage] = useState<Page>('Home');
-  const [source, setSource] = useState<Tab>('Home');
+  const [source, setSource] = useState<Tab | 'Notifications'>('Home');
   const [drawer, menu] = useState(false);
   const [search, searchFor] = useState('');
   const [filter, setFilter] = useState<(typeof filters)[number]>('pending');
@@ -77,7 +80,13 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
   const selected = requests.find((r) => r.certificateId === selection);
   const report = reports.find((r) => r.id === reportId);
   const back: Page =
-    page === 'User Details' ? 'Verification Requests' : page === 'Report Details' ? source : 'Home';
+    page === 'User Details'
+      ? viaInbox
+        ? 'Notifications'
+        : 'Verification Requests'
+      : page === 'Report Details'
+        ? source
+        : 'Home';
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (saving) return true;
@@ -101,7 +110,15 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
   }
   function openReport(r: Report) {
     choose(r.id);
-    setSource(page === 'Map' ? 'Map' : page === 'Reports' ? 'Reports' : 'Home');
+    setSource(
+      page === 'Notifications'
+        ? 'Notifications'
+        : page === 'Map'
+          ? 'Map'
+          : page === 'Reports'
+            ? 'Reports'
+            : 'Home',
+    );
     go('Report Details');
   }
   function confirm(row: Review, action: Exclude<Action, 'preview'>) {
@@ -235,28 +252,11 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
         <Pressable
           style={[s.icon, { marginRight: 3 }]}
           accessibilityRole="button"
-          accessibilityLabel={pending + ' pending verification requests'}
-          onPress={queue}
+          accessibilityLabel={inbox.unread.length + ' unread notifications'}
+          onPress={() => go('Notifications')}
         >
           <Icon name="notifications" color={sky} size={28} />
-          {pending > 0 && (
-            <Text
-              style={{
-                position: 'absolute',
-                top: -2,
-                right: -3,
-                color: 'white',
-                backgroundColor: '#CB2428',
-                fontSize: 10,
-                textAlign: 'center',
-                minWidth: 17,
-                padding: 2,
-                borderRadius: 11,
-              }}
-            >
-              {pending}
-            </Text>
-          )}
+          <UnreadBadge count={inbox.unread.length} />
         </Pressable>
       </View>
       <ScrollView
@@ -270,6 +270,41 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
         }
       >
         <View style={{ padding: 11, paddingTop: 17, gap: 13 }}>
+          {page === 'Notifications' && (
+            <>
+              <Back label="Home" go={() => go('Home')} />
+              <Text style={s.title}>Notifications</Text>
+              <Notifications
+                inbox={inbox}
+                detail={(item) =>
+                  item.kind === 'report'
+                    ? (reports.find((r) => r.id === item.target)?.title ?? 'Report ' + item.target)
+                    : (requests.find((r) => r.residentId === item.target)?.name ??
+                      'Verification request')
+                }
+                open={(item) => {
+                  if (item.kind === 'report') {
+                    const row = reports.find((r) => r.id === item.target);
+                    if (row) openReport(row);
+                    else
+                      Alert.alert('Report unavailable', reportState || 'Check Community Reports.');
+                    return;
+                  }
+                  const row = requests.find((r) => r.residentId === item.target);
+                  if (!row || row.submitted !== item.created) {
+                    Alert.alert(
+                      'This submission is no longer current.',
+                      reviewState || 'Check Verification Requests for the latest submission.',
+                    );
+                    return;
+                  }
+                  setViaInbox(true);
+                  pick(row.certificateId);
+                  go('User Details');
+                }}
+              />
+            </>
+          )}
           {page === 'Home' && !!reviewState && <Text style={s.muted}>{reviewState}</Text>}
           {page === 'Home' && (
             <Dashboard
@@ -383,6 +418,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
                     accessibilityRole="button"
                     style={s.row}
                     onPress={() => {
+                      setViaInbox(false);
                       pick(row.certificateId);
                       go('User Details');
                     }}
@@ -429,16 +465,20 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
           {page === 'User Details' &&
             (selected ? (
               <ReviewDetails
+                backLabel={viaInbox ? 'Notifications' : 'Verification Requests'}
                 key={selection}
                 item={selected}
                 operator={profile.uid}
                 saving={saving}
-                go={() => go('Verification Requests')}
+                go={() => go(viaInbox ? 'Notifications' : 'Verification Requests')}
                 decide={(row, accept) => confirm(row, accept ? 'approve' : 'reject')}
               />
             ) : (
               <>
-                <Back label="Verification Requests" go={() => go('Verification Requests')} />
+                <Back
+                  label={viaInbox ? 'Notifications' : 'Verification Requests'}
+                  go={() => go(viaInbox ? 'Notifications' : 'Verification Requests')}
+                />
                 <Text style={s.body}>
                   {reviewState || 'The submission changed. Open the latest request.'}
                 </Text>
@@ -531,6 +571,11 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
               ]}
             >
               <Text style={s.title}>Administrator</Text>
+              <ActionRow
+                icon="notifications"
+                title="Notifications"
+                onPress={() => go('Notifications')}
+              />
               <ActionRow icon="home" title="Home" onPress={() => go('Home')} />
               <ActionRow icon="verified_user" title="Verification Requests" onPress={queue} />
               <ActionRow icon="person" title="My profile" onPress={() => go('My profile')} />

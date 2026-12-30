@@ -1,3 +1,4 @@
+import { notifyAdmins } from './notifications.js';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -168,6 +169,7 @@ export function mountReports(
       try {
         created = await db.runTransaction(async (tx) => {
           if (existing(await tx.getAll(user, report))) return false;
+          await notifyAdmins(tx, db, 'report', id);
           tx.create(report, {
             ...values,
             photoIds,

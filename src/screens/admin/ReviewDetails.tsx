@@ -16,12 +16,13 @@ import { Back, Badge, dateText, Icon, ink, labels, s } from './ui';
 
 type Props = {
   item: Review;
+  backLabel?: string;
   operator: string;
   go: () => void;
   saving: boolean;
   decide: (item: Review, accept: boolean) => void;
 };
-export default function ReviewDetails({ item, operator, go, saving, decide }: Props) {
+export default function ReviewDetails({ item, operator, go, saving, decide, backLabel }: Props) {
   const [photo, setPhoto] = useState('');
   const [error, setError] = useState('');
   const [retry, reload] = useState(0);
@@ -69,7 +70,7 @@ export default function ReviewDetails({ item, operator, go, saving, decide }: Pr
   ];
   return (
     <View style={s.stack}>
-      <Back label="Verification Requests" go={go} />
+      <Back label={backLabel ?? 'Verification Requests'} go={go} />
       <Text style={s.title}>User Details</Text>
       <View style={s.card}>
         <View style={s.row}>

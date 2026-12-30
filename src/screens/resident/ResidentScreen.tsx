@@ -1,3 +1,4 @@
+import { Notifications, UnreadBadge, useInbox } from '../../components/Notifications';
 import { ProfilePanel } from './ProfilePanel';
 import { CommunityMap } from './CommunityMap';
 import { useEffect, useRef, useState } from 'react';
@@ -38,7 +39,7 @@ const titles = {
   detail: 'Report Details',
   success: 'Report a Problem',
   menu: 'Menu',
-  updates: 'Report status',
+  updates: 'Notifications',
 };
 type Page = keyof typeof titles;
 const tabs = [
@@ -50,6 +51,7 @@ const tabs = [
 type Props = { profile: ResidentProfile; busy: boolean; onSignOut: () => void };
 export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
   const { uid } = profile;
+  const inbox = useInbox(uid, 'resident');
   const { rows, notice, reload } = useMyReports(uid);
   const [page, show] = useState<Page>('home');
   const [from, returnTo] = useState<Page>('home');
@@ -171,11 +173,12 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
                 Flood Prone Area &amp; Drainage Mapping System
               </Text>
               <Pressable
-                accessibilityLabel="Report status"
+                accessibilityLabel={inbox.unread.length + ' unread notifications'}
                 style={s.icon}
                 onPress={() => navigate('updates')}
               >
                 <Art name="bell" size={25} height={29} />
+                <UnreadBadge count={inbox.unread.length} />
               </Pressable>
             </View>
             {home && (
@@ -298,6 +301,13 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
           />
         )}
         {page === 'menu' && (
+          <ActionRow
+            icon="notifications"
+            title="Notifications"
+            onPress={() => navigate('updates')}
+          />
+        )}
+        {page === 'menu' && (
           <ActionRow icon="assignment" title="My Reports" onPress={() => navigate('list')} />
         )}
         {page === 'menu' &&
@@ -360,10 +370,27 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
         )}
         {page === 'list' && <MyReports {...listProps} />}
         {page === 'updates' && (
-          <>
-            <Text style={s.body}>Current status of your submitted reports</Text>
-            <MyReports {...listProps} />
-          </>
+          <Notifications
+            inbox={inbox}
+            detail={(item) =>
+              item.kind === 'approved'
+                ? 'You can now submit and track community reports.'
+                : (rows.find((row) => row.id === item.target)?.title ?? 'Report ' + item.target)
+            }
+            open={(item) => {
+              if (item.kind === 'approved') {
+                navigate('profile');
+                return;
+              }
+              const row = rows.find((r) => r.id === item.target);
+              if (row) open(row);
+              else
+                Alert.alert(
+                  'Report unavailable',
+                  notice || 'Check My Reports for the latest information.',
+                );
+            }}
+          />
         )}
         {page === 'detail' &&
           (item ? (
