@@ -1,3 +1,4 @@
+import { mountReports } from './reports.js';
 import { mountReview } from './admin.js';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
@@ -46,7 +47,7 @@ async function prepareImage(buffer) {
   }
 }
 
-export function createApi({ db, verify, storage, loadCertificate }) {
+export function createApi({ db, verify, storage, loadCertificate, reportStorage }) {
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -159,6 +160,7 @@ export function createApi({ db, verify, storage, loadCertificate }) {
     },
   );
 
+  mountReports(app, { db, Rejected, authenticate, capacity, prepareImage, reportStorage });
   mountReview(app, { db, verify, Rejected, loadCertificate });
 
   app.use((err, _req, res, _next) => {
