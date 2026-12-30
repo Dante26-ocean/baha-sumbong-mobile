@@ -1,3 +1,4 @@
+import { SupportLinks } from '../../components/SupportCenter';
 import { Notifications, UnreadBadge, useInbox } from '../../components/Notifications';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -44,6 +45,7 @@ type Props = {
   onSignOut: () => void;
 };
 export default function AdminScreen({ profile, busy, onSignOut }: Props) {
+  const [ticket, setTicket] = useState('');
   const inbox = useInbox(profile.uid, 'admin');
   const [viaInbox, setViaInbox] = useState(false);
   const insets = useSafeAreaInsets();
@@ -170,12 +172,14 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
       },
     ]);
   }
-  function advance(row: Report) {
-    const status = nextStatus(row);
+  function advance(row: Report, reason?: string) {
+    const status = reason === undefined ? nextStatus(row) : 'rejected';
     if (!status || saving || reportState) return;
     Alert.alert(
-      'Mark as ' + labels[status] + '?',
-      row.title + '\nThe resident will see this status in My Reports.',
+      reason ? 'Reject this report?' : 'Mark as ' + labels[status] + '?',
+      reason
+        ? row.title + '\n\n' + reason
+        : row.title + '\nThe resident will see this status in My Reports.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -185,7 +189,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
             lock.current = true;
             save(true);
             try {
-              await manageReport(profile.uid, row, null);
+              await manageReport(profile.uid, row, null, undefined, reason);
               if (mounted.current) Alert.alert('Status updated', labels[status]);
             } catch (e) {
               if (mounted.current) {
@@ -274,15 +278,30 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
             <>
               <Back label="Home" go={() => go('Home')} />
               <Text style={s.title}>Notifications</Text>
+              {!!ticket && (
+                <SupportLinks
+                  uid={profile.uid}
+                  admin
+                  target={ticket}
+                  dismiss={() => setTicket('')}
+                />
+              )}
               <Notifications
                 inbox={inbox}
                 detail={(item) =>
-                  item.kind === 'report'
-                    ? (reports.find((r) => r.id === item.target)?.title ?? 'Report ' + item.target)
-                    : (requests.find((r) => r.residentId === item.target)?.name ??
-                      'Verification request')
+                  item.kind === 'support_request'
+                    ? 'Open the resident’s question.'
+                    : item.kind === 'report'
+                      ? (reports.find((r) => r.id === item.target)?.title ??
+                        'Report ' + item.target)
+                      : (requests.find((r) => r.residentId === item.target)?.name ??
+                        'Verification request')
                 }
                 open={(item) => {
+                  if (item.kind === 'support_request') {
+                    setTicket(item.target);
+                    return;
+                  }
                   if (item.kind === 'report') {
                     const row = reports.find((r) => r.id === item.target);
                     if (row) openReport(row);
@@ -317,6 +336,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
               state={reportState}
             />
           )}
+          {page === 'Home' && <SupportLinks uid={profile.uid} admin />}
           {page === 'Verification Requests' && (
             <>
               <Back label="Home" go={() => go('Home')} />
@@ -517,7 +537,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
                   uid={profile.uid}
                   item={report}
                   disabled={saving || !!reportState}
-                  act={() => advance(report)}
+                  act={(reason) => advance(report, reason)}
                 />
               ) : (
                 <Text style={s.body}>Report unavailable.</Text>
@@ -535,6 +555,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
                   User ID: {profile.uid}
                 </Text>
               </View>
+              <SupportLinks uid={profile.uid} admin />
               <ActionRow icon="logout" title="Sign out" onPress={onSignOut} />
             </>
           )}

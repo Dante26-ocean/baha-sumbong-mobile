@@ -117,6 +117,11 @@ service cloud.firestore {
           == request.resource.data.status;
     }
 
+    match /supportRequests/{id} {
+      // The mobile API saves each message and its notifications together.
+      allow read: if admin() || (approved() && resource.data.residentId == request.auth.uid);
+    }
+
     match /reports/{reportId} {
       function photos(ids) {
         return ids is list

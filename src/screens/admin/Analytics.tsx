@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { monthIndex, summarize } from './reportSummary';
+import { useState, useMemo } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import type { Report } from '../../services/adminReview';
@@ -280,29 +281,12 @@ function Arc({ angle, start, color }: { angle: number; start: number; color: str
     </View>
   );
 }
-function monthIndex(ms: number) {
-  const local = new Date(ms + 28800000);
-  return local.getUTCFullYear() * 12 + local.getUTCMonth();
-}
 function Analytics({ reports }: { reports: Report[] }) {
-  const total = reports.length;
-  const counts = statuses.map((k) => reports.filter((r) => r.status === k).length);
-  const current = monthIndex(new Date().getTime());
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const m = current - 5 + i;
-    const label =
-      'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m % 12] +
-      ' ' +
-      String(Math.floor(m / 12)).slice(-2);
-    return {
-      label,
-      count: reports.filter((r) => r.created > 0 && monthIndex(r.created) === m).length,
-    };
-  });
-  const max = Math.max(1, ...months.map((m) => m.count));
-  const types = new Map<string, number>();
-  reports.forEach((r) => types.set(r.problem, (types.get(r.problem) ?? 0) + 1));
-  const ranked = [...types.entries()].sort((a, b) => b[1] - a[1]);
+  const current = monthIndex(Date.now());
+  const { total, counts, months, max, ranked } = useMemo(
+    () => summarize(reports, current, statuses),
+    [reports, current],
+  );
   return (
     <>
       <View style={s.card}>

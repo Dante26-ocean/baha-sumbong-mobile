@@ -5,6 +5,9 @@ import { auth, db } from '../services/firebase';
 import { s, blue, ink, Icon, dateText } from '../screens/admin/ui';
 
 const titles = {
+  rejected: 'Report rejected',
+  support_request: 'New support request',
+  support_reply: 'Support reply received',
   approved: 'Account approved',
   in_progress: 'Report in progress',
   resolved: 'Report resolved',
@@ -172,11 +175,13 @@ export function Notifications({ inbox, detail, open }: Props) {
             <View style={[s.icon, { backgroundColor: '#D4E6F8', borderRadius: 20 }]}>
               <Icon
                 name={
-                  item.kind === 'approved' || item.kind === 'resolved'
-                    ? 'check_circle'
-                    : item.kind === 'verification' || item.kind === 'resubmission'
-                      ? 'person'
-                      : 'assignment'
+                  item.kind === 'support_request' || item.kind === 'support_reply'
+                    ? 'forum'
+                    : item.kind === 'approved' || item.kind === 'resolved'
+                      ? 'check_circle'
+                      : item.kind === 'verification' || item.kind === 'resubmission'
+                        ? 'person'
+                        : 'assignment'
                 }
                 color={item.read ? ink : blue}
               />

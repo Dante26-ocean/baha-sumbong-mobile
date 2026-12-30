@@ -1,3 +1,4 @@
+import { SupportLinks } from '../../components/SupportCenter';
 import { Notifications, UnreadBadge, useInbox } from '../../components/Notifications';
 import { ProfilePanel } from './ProfilePanel';
 import { CommunityMap } from './CommunityMap';
@@ -51,6 +52,7 @@ const tabs = [
 type Props = { profile: ResidentProfile; busy: boolean; onSignOut: () => void };
 export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
   const { uid } = profile;
+  const [ticket, setTicket] = useState('');
   const inbox = useInbox(uid, 'resident');
   const { rows, notice, reload } = useMyReports(uid);
   const [page, show] = useState<Page>('home');
@@ -327,6 +329,7 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
               onPress={() => navigate(target)}
             />
           ))}
+        {page === 'menu' && <SupportLinks uid={profile.uid} />}
         {page === 'form' && (
           <ReportForm
             step={step}
@@ -370,27 +373,39 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
         )}
         {page === 'list' && <MyReports {...listProps} />}
         {page === 'updates' && (
-          <Notifications
-            inbox={inbox}
-            detail={(item) =>
-              item.kind === 'approved'
-                ? 'You can now submit and track community reports.'
-                : (rows.find((row) => row.id === item.target)?.title ?? 'Report ' + item.target)
-            }
-            open={(item) => {
-              if (item.kind === 'approved') {
-                navigate('profile');
-                return;
+          <>
+            {' '}
+            {!!ticket && (
+              <SupportLinks uid={profile.uid} target={ticket} dismiss={() => setTicket('')} />
+            )}
+            <Notifications
+              inbox={inbox}
+              detail={(item) =>
+                item.kind === 'support_reply'
+                  ? 'View the administrator’s reply.'
+                  : item.kind === 'approved'
+                    ? 'You can now submit and track community reports.'
+                    : (rows.find((row) => row.id === item.target)?.title ?? 'Report ' + item.target)
               }
-              const row = rows.find((r) => r.id === item.target);
-              if (row) open(row);
-              else
-                Alert.alert(
-                  'Report unavailable',
-                  notice || 'Check My Reports for the latest information.',
-                );
-            }}
-          />
+              open={(item) => {
+                if (item.kind === 'support_reply') {
+                  setTicket(item.target);
+                  return;
+                }
+                if (item.kind === 'approved') {
+                  navigate('profile');
+                  return;
+                }
+                const row = rows.find((r) => r.id === item.target);
+                if (row) open(row);
+                else
+                  Alert.alert(
+                    'Report unavailable',
+                    notice || 'Check My Reports for the latest information.',
+                  );
+              }}
+            />
+          </>
         )}
         {page === 'detail' &&
           (item ? (

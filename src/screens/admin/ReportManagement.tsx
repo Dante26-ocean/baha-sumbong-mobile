@@ -167,15 +167,26 @@ export function ReportManagement({
   item: Report;
   uid: string;
   disabled: boolean;
-  act: () => void;
+  act: (reason?: string) => void;
 }) {
   const [index, pick] = useState(0);
   const next = nextStatus(r);
+  const [rejecting, show] = useState(false);
+  const [reason, edit] = useState('');
+  const ready = !disabled && /[\p{L}\p{N}]/u.test(reason);
   return (
     <>
       <View style={s.card}>
         <Text style={s.title}>{r.title}</Text>
         <Badge status={r.status} />
+        {r.status === 'rejected' && (
+          <View style={[s.card, { backgroundColor: '#FFF2F1' }]}>
+            <Text style={[s.heading, { color: '#922421' }]}>Reason for rejection</Text>
+            <Text selectable style={s.body}>
+              {r.rejectionReason || 'No reason recorded for this older report.'}
+            </Text>
+          </View>
+        )}
         <Text style={s.body}>{r.name}</Text>
         <Text style={s.muted}>{dateText(r.created)}</Text>
         <Text selectable style={s.muted}>
@@ -224,7 +235,7 @@ export function ReportManagement({
           <Text style={s.muted}>No photos attached.</Text>
         )}
       </View>
-      {next && (
+      {next && !rejecting && (
         <Pressable
           accessibilityRole="button"
           disabled={disabled}
@@ -237,13 +248,63 @@ export function ReportManagement({
               opacity: disabled ? 0.5 : 1,
             },
           ]}
-          onPress={act}
+          onPress={() => act()}
         >
           <Text style={[s.heading, s.white]}>
             {next === 'resolved' ? 'Mark as Resolved' : 'Mark as In Progress'}
           </Text>
         </Pressable>
       )}
+
+      {r.status === 'pending' &&
+        (rejecting ? (
+          <View style={s.card}>
+            <Text style={s.heading}>Reason for rejection (required)</Text>
+            <Text style={s.body}>
+              Explain what needs correcting. The resident will see this reason.
+            </Text>
+            <TextInput
+              style={[s.field, s.body, { minHeight: 105, textAlignVertical: 'top' }]}
+              accessibilityLabel="Reason for rejection"
+              maxLength={500}
+              multiline
+              editable={!disabled}
+              value={reason}
+              onChangeText={edit}
+              placeholder="For example, this duplicates an earlier report."
+              placeholderTextColor="#506679"
+            />
+            <Text style={s.muted}>Include a letter or number · {reason.length}/500</Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!ready}
+              onPress={() => act(reason.trim())}
+              style={[s.field, s.center, { backgroundColor: '#972727', opacity: ready ? 1 : 0.5 }]}
+            >
+              <Text style={[s.heading, s.white]}>Reject report</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              onPress={() => {
+                show(false);
+                edit('');
+              }}
+              style={[s.field, s.center]}
+            >
+              <Text style={s.heading}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={() => show(true)}
+            style={[s.field, s.center, { minHeight: 50, backgroundColor: '#FFEBEB' }]}
+          >
+            <Text style={[s.heading, { color: '#922421' }]}>Reject report</Text>
+          </Pressable>
+        ))}
     </>
   );
 }

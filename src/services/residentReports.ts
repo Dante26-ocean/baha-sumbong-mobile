@@ -42,6 +42,7 @@ export type MyReport = Point & {
   description: string;
   count: number;
   created: number;
+  rejectionReason?: string;
   status: 'pending' | 'in_progress' | 'resolved' | 'rejected';
 };
 export function useMyReports(uid: string) {
@@ -80,6 +81,7 @@ export function useMyReports(uid: string) {
             lat: r.latitude,
             lng: r.longitude,
             status: r.status,
+            rejectionReason: typeof r.rejectionReason === 'string' ? r.rejectionReason : undefined,
             created: r.createdAt?.toMillis?.() ?? 0,
             count: Array.isArray(r.photoIds) ? Math.min(3, r.photoIds.length) : 0,
           });
