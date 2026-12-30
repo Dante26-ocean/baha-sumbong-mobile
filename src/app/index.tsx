@@ -1,38 +1,79 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Alert,
+  Button,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { useAuth } from '../context/AuthContext';
+import LoginScreen from '../screens/LoginScreen';
 
 export default function IndexScreen() {
+  const {
+    session,
+    busy,
+    logout,
+  } = useAuth();
+
+  // Show the login screen for signed-out users
+  if (session.status === 'signedOut') {
+    return <LoginScreen />;
+  }
+
+  if (session.status !== 'ready') {
+    return null;
+  }
+
+  // Temporary authenticated screen
+  // until the dashboard routes are implemented
+  const profile = session.profile;
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.title}>
-          BahaSumbong: A Flood Prone Area &amp; Drainage Mapping System
+    <View style={styles.page}>
+      <Text style={styles.title}>
+        {profile.role === 'admin'
+          ? 'Administrator'
+          : 'Resident'}{' '}
+        signed in
+      </Text>
+
+      {profile.role === 'resident' && (
+        <Text>
+          Verification:{' '}
+          {profile.verificationStatus.replace(
+            '_',
+            ' ',
+          )}
         </Text>
-      </View>
-    </SafeAreaView>
+      )}
+
+      <Button
+        title="Sign out"
+        disabled={busy}
+        onPress={() => {
+          void logout().catch(() =>
+            Alert.alert('Could not sign out.'),
+          );
+        }}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  page: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 16,
     backgroundColor: '#E7F0FA',
   },
 
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-
   title: {
-    width: '100%',
-    maxWidth: 354,
-    fontSize: 18,
-    fontWeight: '500',
-    lineHeight: 22,
+    fontSize: 20,
     color: '#0D2440',
-    textAlign: 'center',
+    fontWeight: '600',
   },
 });
