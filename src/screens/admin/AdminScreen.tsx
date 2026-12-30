@@ -8,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   View,
@@ -156,72 +157,75 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
         : page;
   return (
     <View style={[s.page, { paddingBottom: insets.bottom }]}>
-      <View style={{ backgroundColor: ink, paddingTop: insets.top }} />
+      <StatusBar barStyle="light-content" />
+      {/* Keep the safe area and header on one surface, outside pull-to-refresh. */}
+      <View
+        style={[
+          s.row,
+          s.nav,
+          {
+            paddingHorizontal: 6,
+            paddingTop: insets.top + 15,
+            paddingBottom: 21,
+            borderBottomLeftRadius: 16,
+            borderBottomRightRadius: 16,
+            gap: 5,
+          },
+        ]}
+      >
+        <Pressable style={s.icon} accessibilityLabel="Open menu" onPress={() => menu(true)}>
+          <Icon name="menu" color={sky} size={28} />
+        </Pressable>
+        <Image
+          style={{ width: 48, height: 48, borderRadius: 11 }}
+          source={require('../../../assets/images/USTP_VILLA_LOGO.jpg')}
+        />
+        <Text
+          style={[
+            s.flex,
+            s.white,
+            { fontSize: 14, fontWeight: '600', paddingLeft: 3, lineHeight: 18 },
+          ]}
+        >
+          Flood Prone Area &amp; Drainage Mapping System
+        </Text>
+        <Pressable
+          style={[s.icon, { marginRight: 3 }]}
+          accessibilityRole="button"
+          accessibilityLabel={pending + ' pending verification requests'}
+          onPress={queue}
+        >
+          <Icon name="notifications" color={sky} size={28} />
+          {pending > 0 && (
+            <Text
+              style={{
+                position: 'absolute',
+                top: -2,
+                right: -3,
+                color: 'white',
+                backgroundColor: '#CB2428',
+                fontSize: 10,
+                textAlign: 'center',
+                minWidth: 17,
+                padding: 2,
+                borderRadius: 11,
+              }}
+            >
+              {pending}
+            </Text>
+          )}
+        </Pressable>
+      </View>
       <ScrollView
         key={page}
+        style={s.flex}
+        overScrollMode="never"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 24 }}
         refreshControl={
           <RefreshControl refreshing={false} onRefresh={() => refresh((n) => n + 1)} />
         }
       >
-        <View
-          style={[
-            s.row,
-            s.nav,
-            {
-              paddingHorizontal: 6,
-              paddingTop: 15,
-              paddingBottom: 21,
-              borderBottomLeftRadius: 16,
-              borderBottomRightRadius: 16,
-              gap: 5,
-            },
-          ]}
-        >
-          <Pressable style={s.icon} accessibilityLabel="Open menu" onPress={() => menu(true)}>
-            <Icon name="menu" color={sky} size={28} />
-          </Pressable>
-          <Image
-            style={{ width: 48, height: 48, borderRadius: 11 }}
-            source={require('../../../assets/images/USTP_VILLA_LOGO.jpg')}
-          />
-          <Text
-            style={[
-              s.flex,
-              s.white,
-              { fontSize: 14, fontWeight: '600', paddingLeft: 3, lineHeight: 18 },
-            ]}
-          >
-            Flood Prone Area &amp; Drainage Mapping System
-          </Text>
-          <Pressable
-            style={[s.icon, { marginRight: 3 }]}
-            accessibilityRole="button"
-            accessibilityLabel={pending + ' pending verification requests'}
-            onPress={queue}
-          >
-            <Icon name="notifications" color={sky} size={28} />
-            {pending > 0 && (
-              <Text
-                style={{
-                  position: 'absolute',
-                  top: -2,
-                  right: -3,
-                  color: 'white',
-                  backgroundColor: '#CB2428',
-                  fontSize: 10,
-                  textAlign: 'center',
-                  minWidth: 17,
-                  padding: 2,
-                  borderRadius: 11,
-                }}
-              >
-                {pending}
-              </Text>
-            )}
-          </Pressable>
-        </View>
         <View style={{ padding: 11, paddingTop: 17, gap: 13 }}>
           {page === 'Home' && !!reviewState && <Text style={s.muted}>{reviewState}</Text>}
           {page === 'Home' && (
