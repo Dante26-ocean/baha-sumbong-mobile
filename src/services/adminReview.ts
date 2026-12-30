@@ -27,6 +27,7 @@ export type Report = {
   lat: number;
   lng: number;
   created: number;
+  rejectionReason?: string;
   status: 'pending' | 'in_progress' | 'resolved' | 'rejected';
 };
 export type Action = 'preview' | 'approve' | 'reject' | 'archive' | 'restore';
@@ -202,6 +203,7 @@ export function useAdminData(uid: string, refresh: number) {
             lat: d.latitude,
             lng: d.longitude,
             created: d.createdAt?.toMillis?.() || 0,
+            rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
             status: d.status,
           });
         }
@@ -245,6 +247,7 @@ export async function manageReport(
   report: Report,
   index: number | null,
   signal?: AbortSignal,
+  rejectionReason?: string,
 ) {
   const base = process.env.EXPO_PUBLIC_VERIFICATION_API_URL?.trim().replace(/\/+$/, '');
   if (!base || !/^https:\/\/[a-z0-9.-]+$/i.test(base)) throw Error('Check the backend address.');
@@ -252,7 +255,14 @@ export async function manageReport(
   if (!user || user.uid !== uid) throw Error('Sign in as administrator again.');
   const token = await getIdToken(user);
   if (signal?.aborted || auth.currentUser?.uid !== uid) throw Error('Session changed.');
-  const status = nextStatus(report);
+  const status = rejectionReason === undefined ? nextStatus(report) : 'rejected';
+  if (
+    rejectionReason !== undefined &&
+    (report.status !== 'pending' ||
+      !/[\p{L}\p{N}]/u.test(rejectionReason) ||
+      rejectionReason.length > 500)
+  )
+    throw Error('Enter a reason of up to 500 characters.');
   const update = index === null;
   if (update && !status) throw Error('No further change is available.');
   const controller = new AbortController();
@@ -264,7 +274,9 @@ export async function manageReport(
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(
-        update ? { id: report.id, expected: report.status, status } : { id: report.id, index },
+        update
+          ? { id: report.id, expected: report.status, status, rejectionReason }
+          : { id: report.id, index },
       ),
       redirect: 'error',
       credentials: 'omit',

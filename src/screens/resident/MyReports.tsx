@@ -176,6 +176,14 @@ export function ReportDetails({ item: r, uid }: { item: MyReport; uid: string })
       <View style={s.card}>
         <Text style={s.title}>{r.title}</Text>
         <Badge status={r.status} />
+        {r.status === 'rejected' && (
+          <View style={[s.card, { backgroundColor: '#FFF2F1' }]}>
+            <Text style={[s.heading, { color: '#922421' }]}>Reason for rejection</Text>
+            <Text selectable style={s.body}>
+              {r.rejectionReason || 'No reason recorded for this older report.'}
+            </Text>
+          </View>
+        )}
         <Text style={s.body}>
           {r.problem}
           {r.level ? ' · ' + r.level : ''}

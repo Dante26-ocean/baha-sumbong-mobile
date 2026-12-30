@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { notifyResident } from './notifications.js';
 import { readReportEvidence } from './reports.js';
 import express from 'express';
@@ -66,7 +67,7 @@ export function mountReview(
       legacyHeaders: false,
     }),
   );
-  router.use(express.json({ limit: '2kb', inflate: false }));
+  router.use(express.json({ limit: '8kb', inflate: false }));
   router.post('/verification/:action', async (req, res) => {
     const { action } = req.params;
     const { residentId, certificateId, status, archived } = req.body ?? {};
@@ -144,13 +145,49 @@ export function mountReview(
     if (!bytes) throw new Rejected(404, 'photo_missing');
     res.json({ jpeg: bytes.toString('base64') });
   });
+
+  router.post('/support/reply', async (req, res) => {
+    const { id, message } = req.body ?? {};
+    if (
+      typeof id !== 'string' ||
+      !/^[a-zA-Z0-9]{20}$/.test(id) ||
+      typeof message !== 'string' ||
+      message.trim().length < 10 ||
+      message.length > 1000
+    )
+      throw new Rejected(400, 'invalid_reply');
+    const operator = res.locals.admin;
+    const ticket = db.collection('supportRequests').doc(id);
+    await db.runTransaction(async (tx) => {
+      const [account, snapshot] = await tx.getAll(operator, ticket);
+      if (!isAdmin(account.data(), operator.id)) throw new Rejected(403, 'admin_required');
+      const row = snapshot.data();
+      if (
+        row?.status !== 'open' ||
+        typeof row.residentId !== 'string' ||
+        !row.residentId ||
+        row.residentId.includes('/')
+      )
+        throw new Rejected(409, 'refresh_required');
+      notifyResident(tx, db, row.residentId, 'support_reply', id);
+      tx.update(ticket, {
+        reply: message.trim(),
+        status: 'answered',
+        repliedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    res.json({ id, status: 'answered' });
+  });
   router.post('/reports/status', async (req, res) => {
-    const { id, expected, status } = req.body ?? {};
+    const { id, expected, status, rejectionReason } = req.body ?? {};
+    const reason = typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
+    if (status === 'rejected' && (!/[\p{L}\p{N}]/u.test(reason) || reason.length > 500))
+      throw new Rejected(400, 'reason_required');
     if (
       typeof id !== 'string' ||
       !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
       !(
-        (expected === 'pending' && status === 'in_progress') ||
+        (expected === 'pending' && ['in_progress', 'rejected'].includes(status)) ||
         (expected === 'in_progress' && status === 'resolved')
       )
     )
@@ -163,7 +200,7 @@ export function mountReview(
       if (!entry.exists) throw new Rejected(404, 'report_missing');
       if (entry.data().status !== expected) throw new Rejected(409, 'refresh_required');
       notifyResident(tx, db, entry.data().residentId, status, id);
-      tx.update(report, { status });
+      tx.update(report, status === 'rejected' ? { status, rejectionReason: reason } : { status });
     });
     res.json({ id, status });
   });

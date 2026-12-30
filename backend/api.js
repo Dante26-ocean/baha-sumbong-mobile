@@ -163,6 +163,52 @@ export function createApi({ db, verify, storage, loadCertificate, reportStorage,
     },
   );
 
+  app.post(
+    '/v1/support',
+    authenticate,
+    rateLimit({
+      windowMs: 600000,
+      limit: 12,
+      keyGenerator: (_, res) => res.locals.uid,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+    }),
+    express.json({ limit: '8kb', inflate: false }),
+    async (req, res) => {
+      const { uid } = res.locals;
+      const { id, message } = req.body ?? {};
+      if (
+        typeof id !== 'string' ||
+        !/^[a-zA-Z0-9]{20}$/.test(id) ||
+        typeof message !== 'string' ||
+        message.trim().length < 10 ||
+        message.length > 1000
+      )
+        throw new Rejected(400, 'invalid_request');
+      const ticket = db.collection('supportRequests').doc(id);
+      const account = db.collection('users').doc(uid);
+      await db.runTransaction(async (tx) => {
+        const [profile, existing] = await tx.getAll(account, ticket);
+        const u = profile.data();
+        if (u?.role !== 'resident' || u.uid !== uid || u.verificationStatus !== 'approved')
+          throw new Rejected(403, 'approval_required');
+        if (existing.exists) {
+          if (existing.data().residentId === uid && existing.data().message === message.trim())
+            return;
+          throw new Rejected(409, 'refresh_required');
+        }
+        await notifyAdmins(tx, db, 'support_request', id);
+        tx.create(ticket, {
+          residentId: uid,
+          message: message.trim(),
+          createdAt: FieldValue.serverTimestamp(),
+          status: 'open',
+        });
+      });
+      res.status(201).json({ id, status: 'received' });
+    },
+  );
+
   mountProfile(app, { db, Rejected, authenticate, capacity, prepareImage, profileStorage });
   mountReports(app, { db, Rejected, authenticate, capacity, prepareImage, reportStorage });
   mountReview(app, { db, verify, Rejected, loadCertificate, reportStorage, capacity });

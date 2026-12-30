@@ -1,3 +1,4 @@
+import { SupportLinks } from '../../components/SupportCenter';
 import { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -318,6 +319,7 @@ export function ProfilePanel({
         data && <ActionRow icon="edit" title="Edit Profile" onPress={() => edit(data)} />
       )}
       <ActionRow icon="assignment" title="My Reports" onPress={reports} />
+      <SupportLinks uid={profile.uid} full />
       <Pressable
         disabled={busy}
         style={[s.card, s.row]}
