@@ -58,6 +58,7 @@ export default function AccountConfirmationScreen({
   if (verifying) {
     return (
       <IdentityVerificationScreen
+        uid={profile.uid}
         busy={busy}
         onBack={() => setVerifying(false)}
       />
@@ -112,6 +113,12 @@ export default function AccountConfirmationScreen({
             {' '}how <Text style={s.bold}>BahaSumbong</Text> uses and protects your personal information.
           </Text>
         </View>
+
+        {profile.verificationStatus === 'rejected' && (
+          <Text style={[s.notice, { textAlign: 'center' }]} accessibilityLiveRegion="polite">
+            Your certificate was declined. Tap Next to submit a new photo.
+          </Text>
+        )}
 
         <View style={s.actions}>
           <Pressable
