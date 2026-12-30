@@ -1,0 +1,146 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function via(provider) {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == provider;
+    }
+
+    function googleUser() {
+      return via('google.com') && request.auth.token.email_verified == true;
+    }
+
+    function profile(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function admin() {
+      return via('password')
+        && profile(request.auth.uid).role == 'admin'
+        && profile(request.auth.uid).uid == request.auth.uid;
+    }
+
+    function resident(uid) {
+      return googleUser()
+        && request.auth.uid == uid
+        && profile(uid).uid == uid
+        && profile(uid).role == 'resident';
+    }
+
+    function approved() {
+      return resident(request.auth.uid)
+        && profile(request.auth.uid).verificationStatus == 'approved';
+    }
+
+    function changedOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function validName(name) {
+      return name is string && name.trim().size() > 0 && name.size() <= 100;
+    }
+
+    function fileId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    // Only the mobile API may create a pending submission. The Admin SDK
+    // validates the user and uploads the photo before committing both writes.
+    function decision(uid, status) {
+      let before = get(/databases/$(database)/documents/verificationRequests/$(uid)).data;
+      let after = getAfter(/databases/$(database)/documents/verificationRequests/$(uid)).data;
+      return before.residentId == uid
+        && before.status == 'pending'
+        && fileId(before.certificateId)
+        && after.status == status;
+    }
+
+    match /users/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || admin();
+      allow list: if admin();
+
+      allow create: if googleUser()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'verificationStatus', 'createdAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && validName(request.resource.data.displayName)
+        && request.resource.data.role == 'resident'
+        && request.resource.data.verificationStatus == 'not_submitted'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if resident(uid)
+        && changedOnly(['displayName'])
+        && validName(request.resource.data.displayName);
+
+      allow update: if admin()
+        && resource.data.role == 'resident'
+        && resource.data.uid == uid
+        && changedOnly(['verificationStatus'])
+        && resource.data.verificationStatus == 'pending'
+        && request.resource.data.verificationStatus in ['approved', 'rejected']
+        && decision(uid, request.resource.data.verificationStatus);
+    }
+
+    match /verificationRequests/{uid} {
+      allow get: if resident(uid) || admin();
+      allow list: if admin();
+
+      // Administrators must update the matching profile in the same batch.
+      allow update: if admin()
+        && resource.data.residentId == uid
+        && resource.data.status == 'pending'
+        && changedOnly(['status'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && profile(uid).uid == uid
+        && profile(uid).role == 'resident'
+        && profile(uid).verificationStatus == 'pending'
+        && getAfter(/databases/$(database)/documents/users/$(uid)).data.verificationStatus
+          == request.resource.data.status;
+    }
+
+    match /reports/{reportId} {
+      function photos(ids) {
+        return ids is list
+          && ids.size() >= 1
+          && ids.size() <= 3
+          && fileId(ids[0])
+          && (ids.size() < 2 || fileId(ids[1]))
+          && (ids.size() < 3 || fileId(ids[2]))
+          && ids.toSet().size() == ids.size();
+      }
+
+      function validReport(d) {
+        return d.keys().hasOnly([
+          'residentId', 'problemType', 'description', 'locationDescription',
+          'latitude', 'longitude', 'photoIds', 'status', 'createdAt'
+        ])
+        && d.residentId == request.auth.uid
+        && d.problemType in [
+          'Flooding', 'Blocked Drainage', 'Damaged Drainage',
+          'Overflowing Water', 'Others'
+        ]
+        && d.description is string
+        && d.description.trim().size() >= 10
+        && d.description.size() <= 1000
+        && d.locationDescription is string
+        && d.locationDescription.size() <= 300
+        && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
+        && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
+        && photos(d.photoIds)
+        && d.status == 'pending'
+        && d.createdAt == request.time;
+      }
+
+      allow read: if admin() || (approved() && resource.data.residentId == request.auth.uid);
+      allow create: if approved() && validReport(request.resource.data);
+      allow update: if admin() && changedOnly(['status']) && (
+        (resource.data.status == 'pending' && request.resource.data.status == 'in_progress')
+        || (resource.data.status == 'in_progress' && request.resource.data.status == 'resolved')
+      );
+    }
+  }
+}

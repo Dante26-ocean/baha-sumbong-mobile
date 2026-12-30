@@ -17,7 +17,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type Props = { busy: boolean; onBack: () => void };
+import { useAuth } from '../../context/AuthContext';
+import { submitCertificate, SubmissionError } from '../../services/verificationSubmission';
+
+type Props = { uid: string; busy: boolean; onBack: () => void };
 type Source = 'camera' | 'gallery';
 
 const navy = '#0D2440';
@@ -77,7 +80,8 @@ function SourceIcon({ source }: { source: Source }) {
   );
 }
 
-export default function IdentityVerificationScreen({ busy, onBack }: Props) {
+export default function IdentityVerificationScreen({ uid, busy, onBack }: Props) {
+  const { retry } = useAuth();
   const { top, bottom, left, right } = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const compact = height < 850;
@@ -85,11 +89,16 @@ export default function IdentityVerificationScreen({ busy, onBack }: Props) {
   const [picking, setPicking] = useState<Source | null>(null);
   const locked = useRef(false);
   const mounted = useRef(false);
-  const disabled = busy || picking !== null;
+  const [submitting, setSubmitting] = useState(false);
+  const upload = useRef<AbortController | null>(null);
+  const disabled = busy || picking !== null || submitting;
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      upload.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -147,14 +156,32 @@ export default function IdentityVerificationScreen({ busy, onBack }: Props) {
     }
   }
 
-  function checkSubmission() {
-    if (disabled) return;
+  async function submit() {
+    if (disabled || locked.current || !mounted.current) return;
     if (!photo) {
       Alert.alert('Photo required', 'Take or choose one photo of your certificate first.');
       return;
     }
-    // Only a local preview exists until secure submission is implemented.
-    Alert.alert('Preview only', 'Upload is not connected yet. No photo has been sent for review.');
+    locked.current = true;
+    setSubmitting(true);
+    const controller = new AbortController();
+    upload.current = controller;
+    const timer = setTimeout(() => controller.abort(), 90000);
+    try {
+      await submitCertificate(uid, photo, controller.signal);
+      if (mounted.current) retry();
+    } catch (error) {
+      if (mounted.current) {
+        Alert.alert('Submission not confirmed', error instanceof SubmissionError
+          ? error.message
+          : 'Check your connection and registration status before trying again.');
+      }
+    } finally {
+      clearTimeout(timer);
+      upload.current = null;
+      locked.current = false;
+      if (mounted.current) setSubmitting(false);
+    }
   }
 
   function photoButton(source: Source) {
@@ -244,7 +271,7 @@ export default function IdentityVerificationScreen({ busy, onBack }: Props) {
                 ))}
               </View>
               <Text style={s.note} accessibilityLiveRegion="polite">
-                {picking ? 'Opening photo…' : 'Preview only. Upload is not connected yet.'}
+                {picking ? 'Opening photo…' : 'Submit sends this photo for administrator review. Maximum 8 MB.'}
               </Text>
             </>
           ) : (
@@ -270,13 +297,13 @@ export default function IdentityVerificationScreen({ busy, onBack }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled }}
-            accessibilityHint="Check the photo locally. Upload is not connected yet."
+            accessibilityHint="Send this certificate for administrator review"
             disabled={disabled}
             hitSlop={7}
-            onPress={checkSubmission}
+            onPress={() => void submit()}
             style={({ pressed }) => [s.button, s.filled, (pressed || disabled) && s.dim]}
           >
-            <Text style={[s.label, s.light]}>Submit</Text>
+            <Text style={[s.label, s.light]}>{submitting ? 'Submitting…' : 'Submit'}</Text>
           </Pressable>
         </View>
       </View>
