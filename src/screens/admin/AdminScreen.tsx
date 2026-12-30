@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  nextStatus,
+  manageReport,
   reviewAction,
   useAdminData,
   type Action,
@@ -22,6 +24,7 @@ import {
   type Review,
 } from '../../services/adminReview';
 import { ActionRow, Back, Badge, blue, dateText, Icon, ink, labels, s, sky } from './ui';
+import { ReportList, ReportManagement, initialFilters } from './ReportManagement';
 import ReviewDetails from './ReviewDetails';
 import { Dashboard, ReportMap, ReportRow } from './Analytics';
 
@@ -51,6 +54,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
   const [archived, archive] = useState(false);
   const [overview, expand] = useState(false);
   const [selection, pick] = useState('');
+  const [filtersForReports, changeFilters] = useState(initialFilters);
   const [reportId, choose] = useState('');
   const [saving, save] = useState(false);
   const lock = useRef(false);
@@ -149,6 +153,40 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
       },
     ]);
   }
+  function advance(row: Report) {
+    const status = nextStatus(row);
+    if (!status || saving || reportState) return;
+    Alert.alert(
+      'Mark as ' + labels[status] + '?',
+      row.title + '\nThe resident will see this status in My Reports.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm',
+          onPress: async () => {
+            if (lock.current || !mounted.current) return;
+            lock.current = true;
+            save(true);
+            try {
+              await manageReport(profile.uid, row, null);
+              if (mounted.current) Alert.alert('Status updated', labels[status]);
+            } catch (e) {
+              if (mounted.current) {
+                refresh((x) => x + 1);
+                Alert.alert(
+                  'Update not confirmed',
+                  e instanceof Error ? e.message : 'Check the current report before retrying.',
+                );
+              }
+            } finally {
+              lock.current = false;
+              if (mounted.current) save(false);
+            }
+          },
+        },
+      ],
+    );
+  }
   const activeTab =
     page === 'Report Details'
       ? source
@@ -173,7 +211,12 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
           },
         ]}
       >
-        <Pressable style={s.icon} accessibilityLabel="Open menu" onPress={() => menu(true)}>
+        <Pressable
+          style={s.icon}
+          accessibilityLabel="Open menu"
+          disabled={saving}
+          onPress={() => menu(true)}
+        >
           <Icon name="menu" color={sky} size={28} />
         </Pressable>
         <Image
@@ -406,27 +449,36 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
               <Text style={s.title}>{page === 'Map' ? 'Community Map' : 'Community Reports'}</Text>
               {!!reportState && <Text style={s.muted}>{reportState}</Text>}
               {page === 'Map' && <ReportMap reports={reports} select={openReport} />}
-              {!reports.length && !reportState && <Text style={s.body}>No reports yet.</Text>}
-              {reports.map((r) => (
-                <ReportRow key={r.id} item={r} select={() => openReport(r)} />
-              ))}
+              {page === 'Reports' ? (
+                <ReportList
+                  rows={reports}
+                  filters={filtersForReports}
+                  set={changeFilters}
+                  select={openReport}
+                />
+              ) : (
+                <>
+                  {!reports.length && !reportState && <Text style={s.body}>No reports yet.</Text>}
+                  {reports.map((r) => (
+                    <ReportRow item={r} key={r.id} select={() => openReport(r)} />
+                  ))}
+                </>
+              )}
             </>
           )}
           {page === 'Report Details' && (
             <>
               <Back label={source} go={() => go(source)} />
               <Text style={s.title}>Report Details</Text>
+              {!!reportState && <Text style={s.muted}>{reportState}</Text>}
               {report ? (
-                <>
-                  <ReportRow item={report} />
-                  <Text selectable style={s.body}>
-                    {report.description}
-                  </Text>
-                  <Text style={s.body}>{report.location}</Text>
-                  <Text selectable style={s.muted}>
-                    Report ID: {report.id}
-                  </Text>
-                </>
+                <ReportManagement
+                  key={report.id}
+                  uid={profile.uid}
+                  item={report}
+                  disabled={saving || !!reportState}
+                  act={() => advance(report)}
+                />
               ) : (
                 <Text style={s.body}>Report unavailable.</Text>
               )}

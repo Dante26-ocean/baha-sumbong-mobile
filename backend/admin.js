@@ -1,3 +1,4 @@
+import { readReportEvidence } from './reports.js';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { v2 as cloudinary } from 'cloudinary';
@@ -31,7 +32,10 @@ export async function readCertificate(uid, certificateId) {
   return jpeg;
 }
 
-export function mountReview(app, { db, verify, Rejected, loadCertificate = readCertificate }) {
+export function mountReview(
+  app,
+  { db, verify, Rejected, reportStorage, capacity, loadCertificate = readCertificate },
+) {
   const router = express.Router();
   const isAdmin = (profile, uid) => profile?.role === 'admin' && profile.uid === uid;
   router.use(async (req, res, next) => {
@@ -62,7 +66,7 @@ export function mountReview(app, { db, verify, Rejected, loadCertificate = readC
     }),
   );
   router.use(express.json({ limit: '2kb', inflate: false }));
-  router.post('/:action', async (req, res) => {
+  router.post('/verification/:action', async (req, res) => {
     const { action } = req.params;
     const { residentId, certificateId, status, archived } = req.body ?? {};
     if (
@@ -116,5 +120,49 @@ export function mountReview(app, { db, verify, Rejected, loadCertificate = readC
       throw new Rejected(502, 'certificate_unavailable');
     }
   });
-  app.use('/v1/admin/verification', router);
+
+  router.post('/reports/photo', capacity, async (req, res) => {
+    const { id, index } = req.body ?? {};
+    if (
+      typeof id !== 'string' ||
+      !/^[a-zA-Z0-9]{20}$/.test(id) ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index > 2
+    )
+      throw new Rejected(400, 'invalid_photo');
+    const report = (await db.collection('reports').doc(id).get()).data();
+    if (!report) throw new Rejected(404, 'report_missing');
+    let bytes;
+    try {
+      bytes = await readReportEvidence(id, report, index, reportStorage);
+    } catch {
+      throw new Rejected(502, 'photo_unavailable');
+    }
+    if (!bytes) throw new Rejected(404, 'photo_missing');
+    res.json({ jpeg: bytes.toString('base64') });
+  });
+  router.post('/reports/status', async (req, res) => {
+    const { id, expected, status } = req.body ?? {};
+    if (
+      typeof id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+      !(
+        (expected === 'pending' && status === 'in_progress') ||
+        (expected === 'in_progress' && status === 'resolved')
+      )
+    )
+      throw new Rejected(400, 'invalid_transition');
+    const operator = res.locals.admin;
+    const report = db.collection('reports').doc(id);
+    await db.runTransaction(async (tx) => {
+      const [account, entry] = await tx.getAll(operator, report);
+      if (!isAdmin(account.data(), operator.id)) throw new Rejected(403, 'admin_required');
+      if (!entry.exists) throw new Rejected(404, 'report_missing');
+      if (entry.data().status !== expected) throw new Rejected(409, 'refresh_required');
+      tx.update(report, { status });
+    });
+    res.json({ id, status });
+  });
+  app.use('/v1/admin', router);
 }

@@ -161,7 +161,7 @@ export function createApi({ db, verify, storage, loadCertificate, reportStorage 
   );
 
   mountReports(app, { db, Rejected, authenticate, capacity, prepareImage, reportStorage });
-  mountReview(app, { db, verify, Rejected, loadCertificate });
+  mountReview(app, { db, verify, Rejected, loadCertificate, reportStorage, capacity });
 
   app.use((err, _req, res, _next) => {
     if (err instanceof Rejected) return res.status(err.status).json({ error: err.message });
