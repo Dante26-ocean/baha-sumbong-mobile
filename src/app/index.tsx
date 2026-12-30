@@ -1,5 +1,6 @@
+import ResidentScreen from '../screens/resident/ResidentScreen';
 import AdminScreen from '../screens/admin/AdminScreen';
-import { Alert, Button, StyleSheet, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import AccountConfirmationScreen from '../screens/auth/AccountConfirmationScreen';
@@ -52,28 +53,6 @@ export default function IndexScreen() {
     return <AdminScreen key={profile.uid} profile={profile} busy={busy} onSignOut={signOut} />;
   }
 
-  return (
-    <View style={styles.page}>
-      <Text style={styles.title}>Resident signed in</Text>
-      <Text>Verification: {profile.verificationStatus}</Text>
-      <Button title="Sign out" disabled={busy} onPress={signOut} />
-    </View>
-  );
+  if (profile.role !== 'resident' || profile.verificationStatus !== 'approved') return null;
+  return <ResidentScreen key={profile.uid} profile={profile} busy={busy} onSignOut={signOut} />;
 }
-
-const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 16,
-    backgroundColor: '#E7F0FA',
-  },
-
-  title: {
-    fontSize: 20,
-    color: '#0D2440',
-    fontWeight: '600',
-  },
-});
