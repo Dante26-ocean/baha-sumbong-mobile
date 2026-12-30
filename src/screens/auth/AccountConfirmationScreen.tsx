@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image as ExpoImage } from 'expo-image';
 import {
   ActivityIndicator,
-  BackHandler,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import IdentityVerificationScreen from './IdentityVerificationScreen';
 import type { ResidentProfile } from '../../services/residentAuth';
 
 type Props = {
@@ -53,19 +52,17 @@ export default function AccountConfirmationScreen({
 }: Props) {
   const { top, bottom, left, right } = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [preparing, setPreparing] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const name = profile.displayName.trim() || 'Resident';
-  const leftLabel = preparing ? 'Back' : 'Cancel';
-  const rightLabel = preparing ? 'Sign out' : 'Next';
 
-  useEffect(() => {
-    if (!preparing || Platform.OS !== 'android') return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!busy) setPreparing(false);
-      return true;
-    });
-    return () => back.remove();
-  }, [preparing, busy]);
+  if (verifying) {
+    return (
+      <IdentityVerificationScreen
+        busy={busy}
+        onBack={() => setVerifying(false)}
+      />
+    );
+  }
 
   // The session observer controls access when the verification status changes.
   // Next changes the visible step without writing to Firestore.
@@ -92,76 +89,56 @@ export default function AccountConfirmationScreen({
           BahaSumbong: A Flood Prone Area &amp; Drainage Mapping System
         </Text>
 
-        {preparing ? (
-          <View style={s.info}>
-            <Text style={s.heading} accessibilityRole="header" accessibilityLiveRegion="polite">
-              Identity verification
-            </Text>
-            <Text style={s.requirement}>
-              Barangay Certificate of Residency
-            </Text>
-            <Text style={s.paragraph}>
-              Prepare a clear photo of your certificate. Include the whole page
-              and make sure your name and address are easy to read.
-            </Text>
-            <Text style={s.paragraph}>
-              Your registration is still incomplete. No document has been submitted.
-            </Text>
-          </View>
-        ) : (
-          <View style={s.info}>
-            <Text style={s.heading} accessibilityRole="header">
-              You’re signing in to
-            </Text>
-            <Text style={s.brand}>BahaSumbong</Text>
-            <View style={s.identity}>
-              <ResidentAvatar key={photoURL} name={name} uri={photoURL} />
-              <View style={s.details}>
-                <Text style={s.name}>{name}</Text>
-                <Text style={s.email}>{profile.email}</Text>
-              </View>
+        <View style={s.info}>
+          <Text style={s.heading} accessibilityRole="header">
+            You’re signing in to
+          </Text>
+          <Text style={s.brand}>BahaSumbong</Text>
+          <View style={s.identity}>
+            <ResidentAvatar key={photoURL} name={name} uri={photoURL} />
+            <View style={s.details}>
+              <Text style={s.name}>{name}</Text>
+              <Text style={s.email}>{profile.email}</Text>
             </View>
-            <ExpoImage
-              source={require('../../../assets/images/confirmation/account-line.svg')}
-              contentFit="fill"
-              style={s.divider}
-              accessible={false}
-            />
-            <Text style={s.notice}>
-              Review the <Text style={s.bold}>Terms and Conditions</Text> to understand
-              {' '}how <Text style={s.bold}>BahaSumbong</Text> uses and protects your personal information.
-            </Text>
           </View>
-        )}
+          <ExpoImage
+            source={require('../../../assets/images/confirmation/account-line.svg')}
+            contentFit="fill"
+            style={s.divider}
+            accessible={false}
+          />
+          <Text style={s.notice}>
+            Review the <Text style={s.bold}>Terms and Conditions</Text> to understand
+            {' '}how <Text style={s.bold}>BahaSumbong</Text> uses and protects your personal information.
+          </Text>
+        </View>
 
         <View style={s.actions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={leftLabel}
-            accessibilityState={{ disabled: busy, busy: busy && !preparing }}
-            accessibilityHint={preparing ? 'Return to account confirmation' : 'Sign out and return to login'}
+            accessibilityLabel="Cancel"
+            accessibilityState={{ disabled: busy, busy }}
+            accessibilityHint="Sign out and return to login"
             disabled={busy}
             hitSlop={7}
             style={({ pressed }) => [s.button, s.outline, (pressed || busy) && s.dim]}
-            onPress={preparing ? () => setPreparing(false) : onSignOut}
+            onPress={onSignOut}
           >
-            {busy && !preparing ? <ActivityIndicator color={navy} /> : (
-              <Text style={s.label}>{leftLabel}</Text>
+            {busy ? <ActivityIndicator color={navy} /> : (
+              <Text style={s.label}>Cancel</Text>
             )}
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={rightLabel}
-            accessibilityState={{ disabled: busy, busy: busy && preparing }}
-            accessibilityHint={preparing ? 'Return to login' : 'See how to prepare your certificate'}
+            accessibilityLabel="Next"
+            accessibilityState={{ disabled: busy }}
+            accessibilityHint="Open identity verification"
             disabled={busy}
             hitSlop={7}
             style={({ pressed }) => [s.button, s.filled, (pressed || busy) && s.dim]}
-            onPress={preparing ? onSignOut : () => setPreparing(true)}
+            onPress={() => setVerifying(true)}
           >
-            {busy && preparing ? <ActivityIndicator color={sky} /> : (
-              <Text style={[s.label, s.light]}>{rightLabel}</Text>
-            )}
+            <Text style={[s.label, s.light]}>Next</Text>
           </Pressable>
         </View>
       </View>
@@ -242,14 +219,6 @@ const s = StyleSheet.create({
     color: 'rgba(13,36,64,0.9)',
   },
   bold: { fontWeight: '700' },
-  requirement: {
-    marginTop: 32,
-    color: navy,
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '700',
-  },
-  paragraph: { marginTop: 14, color: navy, fontSize: 15, lineHeight: 22 },
   actions: {
     marginTop: 'auto',
     flexDirection: 'row',

@@ -22,6 +22,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#E7F0FA",
