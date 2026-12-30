@@ -10,7 +10,7 @@ const limit = 3 * 1024 * 1024;
 const imageOptions = { resource_type: 'image', type: 'authenticated' };
 const path = (uid, id, photo) =>
   ['bahasumbong-mobile', 'reports', Buffer.from(uid).toString('base64url'), id, photo].join('/');
-const store = {
+export const store = {
   upload(key, bytes) {
     return new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(

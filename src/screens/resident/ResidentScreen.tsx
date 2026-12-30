@@ -1,3 +1,4 @@
+import { ProfilePanel } from './ProfilePanel';
 import { CommunityMap } from './CommunityMap';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -22,7 +23,7 @@ import {
   type MyReport,
   type Point,
 } from '../../services/residentReports';
-import { ActionRow, Badge, border, Icon, ink, s, sky } from '../admin/ui';
+import { ActionRow, border, Icon, ink, s, sky } from '../admin/ui';
 import { Art } from './Art';
 import { LocationMap, LocationSearch, Legend, coords } from './LocationMap';
 import { ReportForm } from './ReportForm';
@@ -371,43 +372,12 @@ export default function ResidentScreen({ profile, busy, onSignOut }: Props) {
             <Text style={s.body}>{notice || 'This report is unavailable.'}</Text>
           ))}
         {page === 'profile' && (
-          <>
-            <View style={[s.card, s.center, { paddingVertical: 25 }]}>
-              <View
-                style={[
-                  s.center,
-                  { width: 88, height: 88, borderRadius: 44, backgroundColor: '#D0E1EE' },
-                ]}
-              >
-                <Art name="profile" size={51} />
-              </View>
-              <Text style={s.title}>{profile.displayName}</Text>
-              <Text style={s.body}>Resident</Text>
-              <Text selectable style={s.body}>
-                {profile.email}
-              </Text>
-              <View>
-                <Badge status="approved" />
-              </View>
-            </View>
-            <Text style={s.heading}>Account</Text>
-            <ActionRow icon="assignment" title="My Reports" onPress={() => navigate('list')} />
-            <Pressable
-              disabled={busy}
-              style={[s.card, s.row]}
-              onPress={() =>
-                Alert.alert('Log out?', 'Sign out from your resident account?', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Log Out', onPress: onSignOut },
-                ])
-              }
-            >
-              <Icon name="logout" color="#800000" />
-              <Text style={[s.heading, { color: '#800000' }]}>
-                {busy ? 'Signing out…' : 'Log Out'}
-              </Text>
-            </Pressable>
-          </>
+          <ProfilePanel
+            profile={profile}
+            busy={busy}
+            onSignOut={onSignOut}
+            reports={() => navigate('list')}
+          />
         )}
       </ScrollView>
       <View
