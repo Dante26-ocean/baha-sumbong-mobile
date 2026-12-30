@@ -225,3 +225,17 @@ export function mountReports(
     },
   );
 }
+
+// The administrator route calls this only after verifying the operator and loading the report.
+export async function readReportEvidence(id, data, index, storage = store) {
+  const key = data.photoIds?.[index];
+  if (
+    typeof data.residentId !== 'string' ||
+    !data.residentId ||
+    !Array.isArray(data.photoIds) ||
+    typeof key !== 'string' ||
+    !/^[0-9a-f-]{36}$/.test(key)
+  )
+    return null;
+  return storage.read(path(data.residentId, id, key));
+}
