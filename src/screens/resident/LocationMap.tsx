@@ -127,15 +127,25 @@ type Props = {
   choose?: (p: Point) => void;
   open?: (report: MyReport) => void;
   height?: number;
+  selectedId?: string;
+  centerOn?: Point;
 };
-export function LocationMap({ rows, point, choose, open, height = 232 }: Props) {
+export function LocationMap({
+  rows,
+  point,
+  choose,
+  open,
+  selectedId,
+  centerOn,
+  height = 232,
+}: Props) {
   const [width, measure] = useState(0);
   const [zoom, setZoom] = useState(13);
   const [failed, setFailed] = useState(false);
   const [revision, retry] = useState(0);
   const [offset, pan] = useState({ x: 0, y: 0 });
   const size = 256 * 2 ** zoom;
-  const center = project(point ?? tagoloan, size);
+  const center = project(centerOn ?? point ?? tagoloan, size);
   const left = center.x - width / 2 + offset.x,
     top = center.y - height / 2 + offset.y;
   const tiles = [];
@@ -205,23 +215,34 @@ export function LocationMap({ rows, point, choose, open, height = 232 }: Props) 
         accessibilityLabel="Tap the map to set the problem location"
         disabled={!choose}
         style={{ position: 'absolute', inset: 0 }}
-        onPress={(e) => move(e.nativeEvent.locationX, e.nativeEvent.locationY)}
+        onPress={(e) => {
+          // Native touch coordinates and browser pointer offsets use the same map origin.
+          const event = e.nativeEvent as typeof e.nativeEvent & {
+            offsetX?: number;
+            offsetY?: number;
+          };
+          const x = event.locationX ?? event.offsetX;
+          const y = event.locationY ?? event.offsetY;
+          if (Number.isFinite(x) && Number.isFinite(y)) move(x, y);
+        }}
       />
       {open &&
         rows.map((r) => (
           <Pressable
             key={r.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: r.id === selectedId }}
             accessibilityLabel={r.title + ' ' + labels[r.status]}
             onPress={() => open(r)}
             style={[s.center, { position: 'absolute', width: 28, height: 28 }, at(r)]}
           >
             <View
               style={{
-                width: 19,
-                height: 19,
-                borderRadius: 10,
+                width: selectedId === r.id ? 25 : 19,
+                height: selectedId === r.id ? 25 : 19,
+                borderRadius: 14,
                 backgroundColor: colors[r.status],
-                borderColor: 'white',
+                borderColor: selectedId === r.id ? ink : 'white',
                 borderWidth: 2,
                 elevation: 3,
               }}
