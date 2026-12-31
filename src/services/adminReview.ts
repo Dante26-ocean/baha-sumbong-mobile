@@ -226,6 +226,7 @@ export function useAdminData(uid: string, refresh: number) {
   }, [uid, refresh]);
   return {
     requests,
+    residentNames: names,
     reports: reports.map((r) => ({
       ...r,
       name: names.get(r.residentId) ?? 'Resident unavailable',

@@ -50,7 +50,10 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
   const [viaInbox, setViaInbox] = useState(false);
   const insets = useSafeAreaInsets();
   const [revision, refresh] = useState(0);
-  const { requests, reports, reviewState, reportState } = useAdminData(profile.uid, revision);
+  const { residentNames, requests, reports, reviewState, reportState } = useAdminData(
+    profile.uid,
+    revision,
+  );
   const [page, setPage] = useState<Page>('Home');
   const [source, setSource] = useState<Tab | 'Notifications'>('Home');
   const [drawer, menu] = useState(false);
@@ -280,6 +283,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
               <Text style={s.title}>Notifications</Text>
               {!!ticket && (
                 <SupportLinks
+                  residentNames={residentNames}
                   uid={profile.uid}
                   admin
                   target={ticket}
@@ -336,7 +340,9 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
               state={reportState}
             />
           )}
-          {page === 'Home' && <SupportLinks uid={profile.uid} admin />}
+          {page === 'Home' && (
+            <SupportLinks residentNames={residentNames} uid={profile.uid} admin />
+          )}
           {page === 'Verification Requests' && (
             <>
               <Back label="Home" go={() => go('Home')} />
@@ -555,7 +561,7 @@ export default function AdminScreen({ profile, busy, onSignOut }: Props) {
                   User ID: {profile.uid}
                 </Text>
               </View>
-              <SupportLinks uid={profile.uid} admin />
+              <SupportLinks residentNames={residentNames} uid={profile.uid} admin />
               <ActionRow icon="logout" title="Sign out" onPress={onSignOut} />
             </>
           )}

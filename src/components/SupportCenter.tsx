@@ -67,7 +67,14 @@ const titles = {
   inbox: 'Support Requests',
 };
 type Page = keyof typeof titles;
-type Ticket = { id: string; message: string; created: number; reply?: string; answered: number };
+type Ticket = {
+  id: string;
+  residentId: string;
+  message: string;
+  created: number;
+  reply?: string;
+  answered: number;
+};
 
 function Composer({ ticket, uid }: { ticket?: Ticket; uid: string }) {
   const [text, change] = useState('');
@@ -161,7 +168,17 @@ function Composer({ ticket, uid }: { ticket?: Ticket; uid: string }) {
   );
 }
 
-function Requests({ uid, admin, target }: { uid: string; admin: boolean; target?: string }) {
+function Requests({
+  uid,
+  admin,
+  target,
+  residentNames,
+}: {
+  residentNames?: ReadonlyMap<string, string>;
+  uid: string;
+  admin: boolean;
+  target?: string;
+}) {
   const [rows, setRows] = useState<Ticket[]>([]);
   const [state, status] = useState('Connecting…');
   const [attempt, retry] = useState(0);
@@ -183,6 +200,7 @@ function Requests({ uid, admin, target }: { uid: string; admin: boolean; target?
           const d = record.data();
           return {
             id: record.id,
+            residentId: typeof d.residentId === 'string' ? d.residentId : '',
             message: String(d.message),
             created: d.createdAt?.toMillis?.() || 0,
             reply: d.status === 'answered' ? String(d.reply) : undefined,
@@ -230,6 +248,17 @@ function Requests({ uid, admin, target }: { uid: string; admin: boolean; target?
           <Text style={[s.heading, { color: t.reply ? '#136341' : ink }]}>
             {t.reply ? 'Answered' : 'Open'}
           </Text>
+          {admin && (
+            <View style={{ backgroundColor: '#D7E7F6', padding: 12, borderRadius: 10, gap: 4 }}>
+              <Text style={s.muted}>Sent by</Text>
+              <Text style={s.heading} selectable>
+                {residentNames?.get(t.residentId)?.trim() || 'Profile unavailable'}
+              </Text>
+              <Text style={s.body} selectable>
+                {t.residentId ? 'Resident ID · ' + t.residentId : 'Resident ID unavailable'}
+              </Text>
+            </View>
+          )}
           <Text style={s.muted}>{dateText(t.created)}</Text>
           <Text selectable style={s.body}>
             {t.message}
@@ -262,12 +291,14 @@ export function SupportLinks({
   target,
   dismiss,
   admin = false,
+  residentNames,
 }: {
   uid: string;
   full?: boolean;
   target?: string;
   dismiss?: () => void;
   admin?: boolean;
+  residentNames?: ReadonlyMap<string, string>;
 }) {
   const [page, open] = useState<Page | null>(target ? (admin ? 'inbox' : 'contact') : null);
   const [expanded, toggle] = useState(-1);
@@ -396,7 +427,7 @@ export function SupportLinks({
                 </View>
               )}
               {(page === 'contact' || page === 'inbox') && (
-                <Requests uid={uid} admin={admin} target={target} />
+                <Requests residentNames={residentNames} uid={uid} admin={admin} target={target} />
               )}
             </ScrollView>
           </KeyboardAvoidingView>
